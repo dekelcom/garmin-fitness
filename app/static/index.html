@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Garmin AI Health Coach</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #161c24;
+    --panel-2: #1c242e;
+    --line: #283440;
+    --text: #e8edf2;
+    --muted: #8a97a5;
+    --accent: #2dd4a7;
+    --accent-dim: #1c8d70;
+    --warn: #f0a44a;
+    --bad: #ef6f6f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Roboto, -apple-system, system-ui, sans-serif;
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    flex-wrap: wrap;
+  }
+  h1 { font-size: 19px; margin: 0; letter-spacing: .3px; }
+  h1 span { color: var(--accent); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: var(--panel-2); color: var(--muted); border: 1px solid var(--line);
+  }
+  .pill.ok { color: var(--accent); border-color: var(--accent-dim); }
+  .pill.bad { color: var(--bad); border-color: #5b2f2f; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); padding: 8px 14px;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { border-color: var(--accent-dim); }
+  button.primary { background: var(--accent); color: #06231b; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: #36e6b7; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  main { padding: 24px 28px; max-width: 1400px; margin: 0 auto; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 16px;
+  }
+  .card h3 { margin: 0 0 12px; font-size: 13px; color: var(--muted); font-weight: 600;
+             text-transform: uppercase; letter-spacing: .6px; }
+  .card canvas { width: 100% !important; height: 200px !important; }
+  .section-title { font-size: 15px; margin: 30px 0 14px; color: var(--muted);
+                    text-transform: uppercase; letter-spacing: .8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  .layout { display: grid; grid-template-columns: 1fr 420px; gap: 20px; align-items: start; }
+  @media (max-width: 1050px) { .layout { grid-template-columns: 1fr; } }
+  .coach {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; position: sticky; top: 20px;
+  }
+  .coach h2 { margin: 0 0 4px; font-size: 16px; }
+  .coach .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .coach-actions { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  #chat {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px; height: 460px; overflow-y: auto; font-size: 14px;
+  }
+  .msg { margin-bottom: 14px; }
+  .msg .who { font-size: 11px; text-transform: uppercase; letter-spacing: .6px;
+              color: var(--muted); margin-bottom: 4px; }
+  .msg.user .who { color: var(--accent); }
+  .msg .body { background: var(--panel); border: 1px solid var(--line);
+               border-radius: 8px; padding: 10px 12px; }
+  .msg.user .body { background: #16302a; border-color: var(--accent-dim); }
+  .msg .body :first-child { margin-top: 0; }
+  .msg .body :last-child { margin-bottom: 0; }
+  .msg .body pre { background: #0c1117; padding: 10px; border-radius: 6px;
+                   overflow-x: auto; }
+  .msg .body code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .msg .body table { margin: 8px 0; }
+  .composer { display: flex; gap: 8px; margin-top: 12px; }
+  .composer input {
+    flex: 1; font: inherit; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  }
+  .composer input:focus { outline: none; border-color: var(--accent-dim); }
+  .toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    padding: 10px 18px; border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity .25s; pointer-events: none; max-width: 80vw;
+  }
+  .toast.show { opacity: 1; }
+  .toast.err { border-color: #5b2f2f; color: var(--bad); }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  .blink::after { content: "▌"; color: var(--accent); animation: b 1s steps(2) infinite; }
+  @keyframes b { 0%,50% { opacity: 1; } 50.01%,100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Garmin <span>AI Health Coach</span></h1>
+  <div class="pills" id="pills"></div>
+  <div style="display:flex; gap:10px; align-items:center;">
+    <span id="lastSync" class="pill">—</span>
+    <button class="primary" id="syncBtn" onclick="doSync()">Sync Garmin</button>
+  </div>
+</header>
+
+<main>
+  <div class="layout">
+    <div>
+      <div class="section-title">Trends</div>
+      <div class="grid" id="charts">
+        <div class="card"><h3>Resting Heart Rate (bpm)</h3><canvas id="c_rhr"></canvas></div>
+        <div class="card"><h3>HRV (ms)</h3><canvas id="c_hrv"></canvas></div>
+        <div class="card"><h3>Sleep (hours)</h3><canvas id="c_sleep"></canvas></div>
+        <div class="card"><h3>Body Battery (low / high)</h3><canvas id="c_bb"></canvas></div>
+        <div class="card"><h3>Steps</h3><canvas id="c_steps"></canvas></div>
+        <div class="card"><h3>Training Readiness</h3><canvas id="c_ready"></canvas></div>
+      </div>
+
+      <div class="section-title">Recent Activities</div>
+      <div class="card">
+        <table id="actTable">
+          <thead><tr>
+            <th>Date</th><th>Type</th><th>Name</th><th>Duration</th>
+            <th>Distance</th><th>Avg HR</th><th>Load</th>
+          </tr></thead>
+          <tbody><tr><td colspan="7" class="empty">No data yet — click Sync Garmin.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="coach">
+      <h2>Coach</h2>
+      <div class="sub" id="coachSub">Powered by Claude</div>
+      <div class="coach-actions">
+        <button onclick="ask('analyze')">Analyze my health</button>
+        <button onclick="ask('plan')">Suggest training plan</button>
+        <button onclick="clearChat()" title="Clear conversation">Clear</button>
+      </div>
+      <div id="chat"><div class="empty">Ask the coach about your recovery, training, sleep, or anything in your data.</div></div>
+      <div class="composer">
+        <input id="chatInput" placeholder="Ask your coach…" onkeydown="if(event.key==='Enter')sendChat()" />
+        <button class="primary" id="sendBtn" onclick="sendChat()">Send</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const charts = {};
+let firstChatMsg = true;
+
+function toast(msg, isErr) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  setTimeout(() => { t.className = 'toast' + (isErr ? ' err' : ''); }, 4000);
+}
+
+async function loadStatus() {
+  const s = await (await fetch('/api/status')).json();
+  const pills = [
+    ['Garmin', s.garmin_configured],
+    ['Coach', s.coach_configured],
+  ];
+  document.getElementById('pills').innerHTML =
+    pills.map(([n, ok]) => `<span class="pill ${ok ? 'ok' : 'bad'}">${n}: ${ok ? 'ready' : 'not set'}</span>`).join('')
+    + `<span class="pill">${s.model}</span>`;
+  const ls = document.getElementById('lastSync');
+  if (s.last_sync) {
+    const when = new Date(s.last_sync.synced_at).toLocaleString();
+    ls.textContent = `Last sync: ${when} (${s.last_sync.status})`;
+  } else {
+    ls.textContent = 'Never synced';
+  }
+  document.getElementById('coachSub').textContent =
+    s.coach_configured ? `Powered by ${s.model}` : 'Set ANTHROPIC_API_KEY to enable';
+}
+
+function mkChart(id, labels, datasets, type='line') {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), {
+    type,
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: datasets.length > 1, labels: { color: '#8a97a5', boxWidth: 12 } } },
+      scales: {
+        x: { ticks: { color: '#8a97a5', maxTicksLimit: 8 }, grid: { color: '#283440' } },
+        y: { ticks: { color: '#8a97a5' }, grid: { color: '#283440' } }
+      },
+      elements: { point: { radius: 0 }, line: { tension: .3, borderWidth: 2 } }
+    }
+  });
+}
+
+function ds(label, data, color) {
+  return { label, data, borderColor: color, backgroundColor: color + '33', fill: true };
+}
+
+async function loadMetrics() {
+  const m = await (await fetch('/api/metrics')).json();
+  const d = m.daily || [];
+  if (!d.length) return;
+  const labels = d.map(x => x.date.slice(5));
+  mkChart('c_rhr', labels, [ds('Resting HR', d.map(x => x.resting_hr), '#ef6f6f')]);
+  mkChart('c_hrv', labels, [ds('HRV', d.map(x => x.hrv_avg), '#2dd4a7')]);
+  mkChart('c_sleep', labels, [ds('Sleep h', d.map(x => x.sleep_seconds ? +(x.sleep_seconds/3600).toFixed(1) : null), '#7aa2f7')]);
+  mkChart('c_bb', labels, [
+    ds('Low', d.map(x => x.body_battery_low), '#f0a44a'),
+    ds('High', d.map(x => x.body_battery_high), '#2dd4a7'),
+  ]);
+  mkChart('c_steps', labels, [{ label: 'Steps', data: d.map(x => x.steps), backgroundColor: '#2dd4a7aa', borderColor: '#2dd4a7' }], 'bar');
+  mkChart('c_ready', labels, [ds('Readiness', d.map(x => x.training_readiness), '#9d7af7')]);
+
+  const tb = document.querySelector('#actTable tbody');
+  const acts = m.activities || [];
+  tb.innerHTML = acts.length ? acts.map(a => `
+    <tr>
+      <td>${a.date || ''}</td>
+      <td>${a.activity_type || ''}</td>
+      <td>${a.name || ''}</td>
+      <td>${a.duration_s ? Math.round(a.duration_s/60)+' min' : ''}</td>
+      <td>${a.distance_m ? (a.distance_m/1000).toFixed(1)+' km' : ''}</td>
+      <td>${a.avg_hr || ''}</td>
+      <td>${a.training_load != null ? Math.round(a.training_load) : ''}</td>
+    </tr>`).join('') : '<tr><td colspan="7" class="empty">No activities.</td></tr>';
+}
+
+async function doSync() {
+  const btn = document.getElementById('syncBtn');
+  btn.disabled = true; btn.textContent = 'Syncing…';
+  try {
+    const r = await fetch('/api/sync', { method: 'POST' });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'Sync failed');
+    toast(`Synced ${j.days_written} days, ${j.activities_written} activities`);
+    await loadMetrics();
+    await loadStatus();
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sync Garmin';
+  }
+}
+
+function addMsg(role, html) {
+  const chat = document.getElementById('chat');
+  if (firstChatMsg) { chat.innerHTML = ''; firstChatMsg = false; }
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.innerHTML = `<div class="who">${role === 'user' ? 'You' : 'Coach'}</div><div class="body">${html}</div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div.querySelector('.body');
+}
+
+async function ask(kind) {
+  const url = kind === 'analyze' ? '/api/coach/analyze' : '/api/coach/plan';
+  const label = kind === 'analyze' ? 'Analyze my health' : 'Suggest a training plan';
+  addMsg('user', label);
+  const body = addMsg('assistant', '<span class="blink"></span>');
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'Coach error');
+    body.innerHTML = marked.parse(j.markdown);
+  } catch (e) {
+    body.innerHTML = `<span style="color:var(--bad)">${e.message}</span>`;
+  }
+  document.getElementById('chat').scrollTop = 1e9;
+}
+
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  addMsg('user', text.replace(/</g, '&lt;'));
+  const body = addMsg('assistant', '<span class="blink"></span>');
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true;
+  let acc = '';
+  try {
+    const r = await fetch('/api/coach/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.detail || 'Chat failed');
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop();
+      for (const part of parts) {
+        const line = part.replace(/^data: /, '');
+        if (line === '[DONE]') continue;
+        let payload;
+        try { payload = JSON.parse(line); } catch { continue; }
+        if (payload.error) throw new Error(payload.error);
+        if (payload.text) {
+          acc += payload.text;
+          body.innerHTML = marked.parse(acc) + '<span class="blink"></span>';
+          document.getElementById('chat').scrollTop = 1e9;
+        }
+      }
+    }
+    body.innerHTML = marked.parse(acc || '_No response._');
+  } catch (e) {
+    body.innerHTML = `<span style="color:var(--bad)">${e.message}</span>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadHistory() {
+  const j = await (await fetch('/api/coach/history')).json();
+  if (j.messages && j.messages.length) {
+    for (const m of j.messages) {
+      addMsg(m.role === 'user' ? 'user' : 'assistant',
+        m.role === 'user' ? m.content.replace(/</g, '&lt;') : marked.parse(m.content));
+    }
+  }
+}
+
+async function clearChat() {
+  await fetch('/api/coach/history', { method: 'DELETE' });
+  document.getElementById('chat').innerHTML =
+    '<div class="empty">Conversation cleared.</div>';
+  firstChatMsg = true;
+}
+
+loadStatus();
+loadMetrics();
+loadHistory();
+</script>
+</body>
+</html>

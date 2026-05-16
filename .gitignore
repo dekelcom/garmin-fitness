@@ -1,0 +1,22 @@
+# Secrets / local config
+.env
+
+# Garmin auth tokens (sensitive)
+.garmin_tokens/
+*.garth
+
+# Local database
+*.db
+garmin_health.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

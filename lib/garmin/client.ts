@@ -1,8 +1,37 @@
 import { GARMIN_API_BASE, authHeader, type OAuthCredentials } from "./oauth";
 import type { ActivitySummary, Course, DailySummary, SleepSummary, Workout } from "./types";
 
+/**
+ * Data source priority:
+ *   1. GARMIN_BRIDGE_URL set  → talk to the Python sidecar (unofficial client).
+ *   2. MOCK_MODE=1            → return fixture data.
+ *   3. otherwise              → talk to the official Garmin Connect Developer
+ *                                Program APIs using OAuth 1.0a.
+ */
+function bridgeUrl(): string | null {
+  const u = process.env.GARMIN_BRIDGE_URL;
+  return u && u.length > 0 ? u.replace(/\/$/, "") : null;
+}
+
 function isMock() {
   return process.env.MOCK_MODE === "1";
+}
+
+async function bridgeGet<T>(path: string): Promise<T> {
+  const res = await fetch(`${bridgeUrl()}${path}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`bridge GET ${path} failed: ${res.status} ${await res.text()}`);
+  return (await res.json()) as T;
+}
+
+async function bridgePost<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${bridgeUrl()}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`bridge POST ${path} failed: ${res.status} ${await res.text()}`);
+  return (await res.json()) as T;
 }
 
 function creds(token: string, tokenSecret: string): OAuthCredentials {
@@ -40,12 +69,17 @@ const ACTIVITY = `${GARMIN_API_BASE}/wellness-api/rest/activityDetails`;
 const TRAINING = `${GARMIN_API_BASE}/training-api/workout`;
 const COURSES = `${GARMIN_API_BASE}/training-api/course`;
 
+function rangeDays(startEpoch: number, endEpoch: number): number {
+  return Math.max(1, Math.ceil((endEpoch - startEpoch) / 86400));
+}
+
 export async function getDailies(
   token: string,
   tokenSecret: string,
   startEpoch: number,
   endEpoch: number,
 ): Promise<DailySummary[]> {
+  if (bridgeUrl()) return bridgeGet<DailySummary[]>(`/health/dailies?days=${rangeDays(startEpoch, endEpoch)}`);
   if (isMock()) return (await import("./mock")).mockDailies;
   return signedGet<DailySummary[]>(
     `${HEALTH}/dailies`,
@@ -61,6 +95,7 @@ export async function getSleeps(
   startEpoch: number,
   endEpoch: number,
 ): Promise<SleepSummary[]> {
+  if (bridgeUrl()) return bridgeGet<SleepSummary[]>(`/health/sleeps?days=${rangeDays(startEpoch, endEpoch)}`);
   if (isMock()) return (await import("./mock")).mockSleeps;
   return signedGet<SleepSummary[]>(
     `${HEALTH}/sleeps`,
@@ -76,6 +111,7 @@ export async function getActivities(
   startEpoch: number,
   endEpoch: number,
 ): Promise<ActivitySummary[]> {
+  if (bridgeUrl()) return bridgeGet<ActivitySummary[]>(`/activities?days=${rangeDays(startEpoch, endEpoch)}`);
   if (isMock()) return (await import("./mock")).mockActivities;
   return signedGet<ActivitySummary[]>(
     ACTIVITY,
@@ -90,6 +126,7 @@ export async function pushWorkout(
   tokenSecret: string,
   workout: Workout,
 ): Promise<{ workoutId: string }> {
+  if (bridgeUrl()) return bridgePost<{ workoutId: string }>("/workouts", workout);
   if (isMock()) return { workoutId: `mock-${Date.now()}` };
   return signedPost<{ workoutId: string }>(TRAINING, workout, token, tokenSecret);
 }
@@ -99,6 +136,7 @@ export async function pushCourse(
   tokenSecret: string,
   course: Course,
 ): Promise<{ courseId: string }> {
+  if (bridgeUrl()) return bridgePost<{ courseId: string }>("/courses", course);
   if (isMock()) return { courseId: `mock-${Date.now()}` };
   return signedPost<{ courseId: string }>(COURSES, course, token, tokenSecret);
 }

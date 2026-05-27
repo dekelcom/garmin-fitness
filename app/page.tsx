@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
+import { currentMode } from "@/lib/garmin/mode";
 import { loadStore } from "@/lib/garmin/store";
 
 const features = [
@@ -31,8 +32,8 @@ const features = [
 
 export default async function Home() {
   const store = await loadStore();
-  const connected = Boolean(store.user);
-  const mock = process.env.MOCK_MODE === "1";
+  const mode = currentMode();
+  const connected = Boolean(store.user) || mode !== "oauth";
 
   return (
     <main>
@@ -74,10 +75,17 @@ export default async function Home() {
               Program overview ↗
             </a>
           </div>
-          {mock && (
+          {mode === "mock" && (
             <p className="mt-4 text-sm text-amber-300/90">
               MOCK_MODE is on — pages render fixture data. Unset <code>MOCK_MODE</code> after your
-              Garmin developer credentials are approved.
+              Garmin developer credentials are approved, or set <code>GARMIN_BRIDGE_URL</code> to
+              use the Python sidecar against your real account.
+            </p>
+          )}
+          {mode === "bridge" && (
+            <p className="mt-4 text-sm text-emerald-300/90">
+              Bridge mode — talking to the local <code>garmin-bridge</code> service with your real
+              Garmin account. Outbound courses fall back to a not-supported response.
             </p>
           )}
         </div>

@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:bridge": "cd garmin-bridge && ./.venv/bin/python main.py",
+    "bridge:install": "cd garmin-bridge && python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",

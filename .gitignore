@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.env
+.env.local
+.data/
+*.log
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
+garmin-bridge/.venv/
+garmin-bridge/.tokens/
+garmin-bridge/.env
+__pycache__/
+*.pyc
